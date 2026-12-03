@@ -1,5 +1,6 @@
 """Base de données locale (un seul fichier SQLite)."""
 import json
+import os
 import sqlite3
 from datetime import date, datetime
 
@@ -74,13 +75,30 @@ def age_at(birth_iso, at_iso=None):
 
 
 class DB:
-    def __init__(self, path):
-        self.path = path
-        self.conn = sqlite3.connect(path)
+    """Base SQLite. Avec une clé : chiffrée sur le disque, déchiffrée seulement en mémoire."""
+
+    def __init__(self, path, key=None):
+        self.path, self.key = str(path), key
+        if key is None:
+            self.conn = sqlite3.connect(self.path)
+        else:
+            from . import security
+            self.conn = sqlite3.connect(":memory:")
+            if os.path.exists(self.path):
+                with open(self.path, "rb") as f:
+                    raw = security.decrypt(key, f.read(), security.MAGIC_DB)
+                self.conn.deserialize(raw)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SQL)
+        self._commit()
+
+    def _commit(self):
         self.conn.commit()
+        if self.key is not None:
+            from . import security
+            security.write_atomic(self.path, security.encrypt(
+                self.key, self.conn.serialize(), security.MAGIC_DB))
 
     # ---------- patients ----------
     def next_code(self):
@@ -95,17 +113,17 @@ class DB:
         cols = ",".join(p)
         cur = self.conn.execute(
             f"INSERT INTO patients ({cols}) VALUES ({','.join('?' * len(p))})", list(p.values()))
-        self.conn.commit()
+        self._commit()
         return cur.lastrowid
 
     def update_patient(self, pid, **p):
         sets = ",".join(f"{k}=?" for k in p)
         self.conn.execute(f"UPDATE patients SET {sets} WHERE id=?", [*p.values(), pid])
-        self.conn.commit()
+        self._commit()
 
     def delete_patient(self, pid):
         self.conn.execute("DELETE FROM patients WHERE id=?", (pid,))
-        self.conn.commit()
+        self._commit()
 
     def patient(self, pid):
         return self.conn.execute("SELECT * FROM patients WHERE id=?", (pid,)).fetchone()
@@ -131,12 +149,12 @@ class DB:
                 " surgeon, data, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
                 (patient_id, joint, visit_date, visit_type, side, surgeon, payload, now(), now()))
             cid = cur.lastrowid
-        self.conn.commit()
+        self._commit()
         return cid
 
     def delete_consultation(self, cid):
         self.conn.execute("DELETE FROM consultations WHERE id=?", (cid,))
-        self.conn.commit()
+        self._commit()
 
     def consultation(self, cid):
         return self.conn.execute("SELECT * FROM consultations WHERE id=?", (cid,)).fetchone()
@@ -162,12 +180,12 @@ class DB:
                 " surgeon, notes) VALUES (?,?,?,?,?,?,?)",
                 (patient_id, joint, side, surg_date, procedure, surgeon, notes))
             iid = cur.lastrowid
-        self.conn.commit()
+        self._commit()
         return iid
 
     def delete_intervention(self, iid):
         self.conn.execute("DELETE FROM interventions WHERE id=?", (iid,))
-        self.conn.commit()
+        self._commit()
 
     def interventions(self, patient_id=None):
         if patient_id is None:
@@ -185,17 +203,17 @@ class DB:
             " rel_path, original_name, notes, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (patient_id, consultation_id, joint, side, img_date, kind, rel_path,
              original_name, notes, now()))
-        self.conn.commit()
+        self._commit()
         return cur.lastrowid
 
     def update_image(self, iid, **f):
         sets = ",".join(f"{k}=?" for k in f)
         self.conn.execute(f"UPDATE images SET {sets} WHERE id=?", [*f.values(), iid])
-        self.conn.commit()
+        self._commit()
 
     def delete_image(self, iid):
         self.conn.execute("DELETE FROM images WHERE id=?", (iid,))
-        self.conn.commit()
+        self._commit()
 
     def image(self, iid):
         return self.conn.execute("SELECT * FROM images WHERE id=?", (iid,)).fetchone()
@@ -232,3 +250,13 @@ def format_delay(days):
     if days < 730:
         return f"M+{round(days / 30.44)}"
     return f"A+{days / 365.25:.1f}"
+
+
+def migrate_plain_db(plain_path, enc_path, key):
+    """Chiffre une ancienne base en clair, puis efface l'original."""
+    from . import security
+    src = sqlite3.connect(str(plain_path))
+    raw = src.serialize()
+    src.close()
+    security.write_atomic(enc_path, security.encrypt(key, raw, security.MAGIC_DB))
+    security.shred(plain_path)

@@ -7,13 +7,14 @@ from datetime import date
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QTableWidget,
                                QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget)
 
 from . import db as dbm
-from . import export_xlsx, imaging, schemas, theme
+from . import export_xlsx, imaging, schemas, security, theme
+from .login import ChangePasswordDialog, UsersDialog
 from .imaging import ImagingTab
 from .chart import EvolutionChart, Sparkline, analyze
 from .dialogs import (ConsultationDialog, ExportDialog, InterventionDialog, PatientDialog,
@@ -48,9 +49,10 @@ def item(text, data=None):
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, db, cfg, data_dir):
+    def __init__(self, db, cfg, data_dir, accounts=None):
         super().__init__()
         self.db, self.cfg, self.data_dir = db, cfg, data_dir
+        self.accounts = accounts
         self.schema = schemas.get(JOINT)
         self.joint = JOINT
         self.pid = None
@@ -135,7 +137,10 @@ class MainWindow(QMainWindow):
         cl.addWidget(left)
         cl.addWidget(right, 1)
         self.setCentralWidget(central)
-        self.statusBar().showMessage(f"Base de données : {db.path}")
+        me = security.user()
+        self.statusBar().showMessage(
+            (f"Connecté : {me['display']}   ·   " if me else "") +
+            ("Données chiffrées" if db.key else f"Base de données : {db.path}"))
         self.refresh_patients()
         self._show_patient()
 
@@ -188,6 +193,19 @@ class MainWindow(QMainWindow):
                 a.setShortcut(sc)
             a.triggered.connect(fn)
             m.addAction(a)
+        if self.accounts is not None:
+            s = self.menuBar().addMenu("&Session")
+            a = QAction("Verrouiller", self)
+            a.setShortcut("Ctrl+L")
+            a.triggered.connect(lambda: QApplication.instance()._autolock.lock())
+            s.addAction(a)
+            a = QAction("Changer mon mot de passe…", self)
+            a.triggered.connect(lambda: ChangePasswordDialog(self, self.accounts).exec())
+            s.addAction(a)
+            if security.is_admin():
+                a = QAction("Utilisateurs et code de secours…", self)
+                a.triggered.connect(lambda: UsersDialog(self, self.accounts).exec())
+                s.addAction(a)
         p = self.menuBar().addMenu("&Patient")
         for text, fn in [("Nouveau patient", self.new_patient),
                          ("Modifier l'identité…", self.edit_patient),

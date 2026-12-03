@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from . import db as dbm
-from . import theme
+from . import security, theme
 from .widgets import DateField, iso_to_fr
 
 IMAGE_KINDS = ["Radio face", "Radio face RE", "Radio face RI", "Radio profil de Lamy",
@@ -26,12 +26,42 @@ _thumb_cache = {}
 
 # ------------------------------------------------------------------ fichiers
 def store_file(data_dir, patient_code, src):
+    """Copie l'image dans le dossier du patient, chiffrée (.enc)."""
     src = Path(src)
     folder = Path(data_dir) / "images" / patient_code
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"{uuid.uuid4().hex[:12]}{src.suffix.lower()}"
-    shutil.copy2(src, folder / name)
+    name = f"{uuid.uuid4().hex[:12]}{src.suffix.lower()}.enc"
+    security.write_atomic(folder / name, security.encrypt_file_bytes(src.read_bytes()))
     return f"images/{patient_code}/{name}"
+
+
+def load_image(data_dir, rel):
+    """Déchiffre une image en mémoire (jamais en clair sur le disque)."""
+    p = abs_path(data_dir, rel)
+    try:
+        raw = p.read_bytes()
+        if rel.endswith(".enc"):
+            raw = security.decrypt_file_bytes(raw)
+    except Exception:  # noqa: BLE001
+        return QImage()
+    return QImage.fromData(raw)
+
+
+def migrate_images(db, data_dir):
+    """Chiffre les images d'une ancienne version et efface les originaux en clair."""
+    n = 0
+    for img in db.images():
+        rel = img["rel_path"]
+        if rel.endswith(".enc"):
+            continue
+        p = abs_path(data_dir, rel)
+        if p.exists():
+            security.write_atomic(Path(str(p) + ".enc"),
+                                  security.encrypt_file_bytes(p.read_bytes()))
+            security.shred(p)
+            db.update_image(img["id"], rel_path=rel + ".enc")
+            n += 1
+    return n
 
 
 def abs_path(data_dir, rel):
@@ -52,7 +82,7 @@ def remove_patient_folder(data_dir, code):
 
 def thumbnail(data_dir, rel):
     if rel not in _thumb_cache:
-        img = QImage(str(abs_path(data_dir, rel)))
+        img = load_image(data_dir, rel)
         if img.isNull():
             pm = QPixmap(THUMB, THUMB)
             pm.fill(QColor("#333"))
@@ -79,7 +109,8 @@ class AddImagesDialog(QDialog):
         strip = QHBoxLayout()
         for f in files[:6]:
             lab = QLabel()
-            img = QImage(str(f))
+            img = (QImage.fromData(security.decrypt_file_bytes(Path(f).read_bytes()))
+                   if str(f).endswith(".enc") else QImage(str(f)))
             if not img.isNull():
                 lab.setPixmap(QPixmap.fromImage(img.scaled(90, 90, Qt.KeepAspectRatio,
                                                            Qt.SmoothTransformation)))
@@ -172,8 +203,8 @@ class ImageView(QGraphicsView):
         self.horizontalScrollBar().valueChanged.connect(self.viewChanged)
         self.verticalScrollBar().valueChanged.connect(self.viewChanged)
 
-    def load(self, path):
-        self._img = QImage(str(path))
+    def load(self, data_dir, rel):
+        self._img = load_image(data_dir, rel)
         self._apply()
         self.fit()
 
@@ -269,7 +300,7 @@ class ViewerDialog(QDialog):
 
     def show_current(self):
         img = self.images[self.i]
-        self.view.load(abs_path(self.data_dir, img["rel_path"]))
+        self.view.load(self.data_dir, img["rel_path"])
         self.title.setText(caption(self.db, img))
         self.notes.setText(img["notes"] or "")
 
@@ -292,7 +323,7 @@ class ComparePane(QWidget):
 
     def _load(self, *_):
         img = self.images[self.combo.currentIndex()]
-        self.view.load(abs_path(self.data_dir, img["rel_path"]))
+        self.view.load(self.data_dir, img["rel_path"])
 
 
 class CompareDialog(QDialog):

@@ -15,6 +15,8 @@ DEFAULTS = {
     # Passer à false seulement après accord du DPO et de la DSI.
     "test_banner": True,
     "default_surgeon": "",
+    # Verrouillage automatique après N minutes sans activité (0 = jamais).
+    "lock_minutes": 10,
     # Dossier des données. Vide = dossier "data" à côté de l'application.
     "data_dir": "",
     # Dictée vocale (tout reste sur l'ordinateur).

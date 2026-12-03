@@ -24,14 +24,33 @@ def main():
     try:
         from app import config, theme
         theme.apply(app)
-        from app.db import DB
+        from app import security
+        from app.db import DB, migrate_plain_db
+        from app.imaging import migrate_images
+        from app.login import AutoLock, LoginDialog, SetupDialog
         from app.main_window import MainWindow
 
         cfg = config.load()
         ddir = config.data_dir(cfg)
-        db = DB(str(ddir / "orthoconsult.sqlite"))
-        win = MainWindow(db, cfg, ddir)
+        accounts = security.Accounts(ddir)
+        plain = ddir / security.PLAIN_DB_FILE
+        enc = ddir / security.DB_FILE
+
+        dlg = (LoginDialog(accounts) if accounts.exists()
+               else SetupDialog(accounts, plain.exists()))
+        if not dlg.exec():
+            return 0
+        key, user = dlg.result_key, dlg.result_user
+        security.start_session(key, user)
+
+        if plain.exists() and not enc.exists():
+            migrate_plain_db(plain, enc, key)          # ancienne version : on chiffre
+        db = DB(enc, key)
+        migrate_images(db, ddir)
+
+        win = MainWindow(db, cfg, ddir, accounts)
         win.show()
+        app._autolock = AutoLock(app, accounts, cfg.get("lock_minutes", 10))
     except Exception:  # noqa: BLE001
         QMessageBox.critical(None, "OrthoConsult – erreur au démarrage",
                              traceback.format_exc())

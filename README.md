@@ -41,6 +41,26 @@ On first launch, a `data` folder (database) and `config.json` (settings) are cre
 to the app. If that folder isn't writable, the data goes to `OrthoConsult-data` in your
 home folder. The status bar shows the database location.
 
+## Security
+
+- **Personal logins.** The first launch creates an administrator account and shows a
+  **recovery code** once: write it down and keep it away from the computer. The
+  administrator adds colleagues (Session › Utilisateurs) with a temporary password they
+  can change (Session › Changer mon mot de passe).
+- **Encrypted data.** The database and every image are encrypted (AES-256-GCM). The
+  database is decrypted only in memory, never on disk. Each user's password unlocks the
+  data key; passwords themselves are never stored.
+- **Auto-lock** after 10 minutes without activity (`lock_minutes` in `config.json`), or
+  right away with Ctrl+L. Open windows, including a consultation being typed, are hidden
+  and restored intact after the password.
+- **Forgotten password:** an administrator resets it, or anyone uses the recovery code.
+  If every password **and** the recovery code are lost, the data cannot be recovered,
+  by design.
+- Updating from 0.1.0: the first launch encrypts the existing data, then erases the
+  unencrypted copies.
+- Not covered: the Excel export is a normal, unencrypted file. Keep it on the hospital
+  network.
+
 ## Sharing
 
 Each copy of the app has its own database and image folder (`data/`). Copying the folder to a colleague gives them
