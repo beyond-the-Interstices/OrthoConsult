@@ -132,7 +132,8 @@ TRI = {
     "palp_trochiter": ["trochiter"],
     "palp_gouttiere": ["gouttiere bicipitale", "gouttiere"],
     "palp_craquements": ["craquements"],
-    "dl_nocturne": ["douleurs nocturnes", "douleur nocturne", "la nuit"],
+    "dl_nocturne": ["douleurs nocturnes", "douleur nocturne", "la nuit", "nocturnes",
+                    "nocturne"],
     "dl_repos": ["douleur au repos", "douleurs au repos"],
     "dl_anterieure": ["douleur anterieure"],
     "dl_posterieure": ["douleur posterieure"],
@@ -198,10 +199,10 @@ CHOICES = [
     (r"\btraumatique\b", "mode_debut", lambda m: "Traumatique"),
     (r"\bprogressi(f|ve) aggrave", "mode_debut", lambda m: "Progressif aggravé / trauma"),
     (r"\bprogressi(f|ve)\b", "mode_debut", lambda m: "Progressif"),
-    (r"\bjobe\b[^.]{0,40}?\b(normal|douloureux|faible|impossible|positif|negatif)", "jobe",
-     lambda m: {"normal": "Normal", "douloureux": "Douloureux", "faible": "Faible",
-                "impossible": "Impossible", "positif": "Douloureux",
-                "negatif": "Normal"}[m.group(1)]),
+    (r"\bjobe\b[^.]{0,40}?\b(normal|douloureux|douloureuse|delores|dolores|doloureux|"
+     r"faible|impossible|positif|negatif)", "jobe",
+     lambda m: {"normal": "Normal", "faible": "Faible", "impossible": "Impossible",
+                "positif": "Douloureux", "negatif": "Normal"}.get(m.group(1), "Douloureux")),
 ]
 
 CHECKS = [
@@ -222,7 +223,8 @@ FREE_TEXT = [  # (regex sur le texte original, clé)
     (r"\bhistoire\s*[:,]?\s*([^.\n]+)", "histoire"),
 ]
 
-CONTRA = r"(controlateral|cote sain|cote oppose|de l'autre cote)"
+CONTRA = (r"(controlateral|cote (sain|saint|sein|sains|5|cinq)\b|cote oppose|"
+          r"de l'autre cote|autre epaule)")
 
 
 def parse(text):
@@ -259,14 +261,23 @@ def parse(text):
     clauses = []
     for sentence in re.split(r"[.;\n]", norm):
         contra = False
-        for c in re.split(r",| puis | ensuite ", sentence):
-            c = c.strip()
-            if not c:
-                continue
+        parts = [p.strip() for p in re.split(r",| puis | ensuite ", sentence) if p.strip()]
+        # Whisper coupe souvent « élévation antérieure, 120 » : on recolle le nombre seul
+        # (ou « à 6 », « 120 degrés ») à la rubrique qui le précède.
+        merged = []
+        for p in parts:
+            if merged and re.fullmatch(rf"(a |de )?{NUM}( degres| ?°| mm| sur 10)?", p):
+                merged[-1] = merged[-1] + " " + p
+            else:
+                merged.append(p)
+        rom_like = "|".join(p for p, _ in ROM) + "|" + RI_PAT
+        for c in merged:
             if re.search(CONTRA, c):
-                contra = True                  # vaut jusqu'à la fin de la phrase
+                contra = True       # vaut pour les amplitudes qui suivent dans la phrase
             elif re.search(r"homolateral|cote opere|cote atteint", c):
                 contra = False
+            elif contra and not re.search(rom_like, c):
+                contra = False      # une autre rubrique (Hamada, test…) referme le côté sain
             clauses.append((c, contra))
     pending = []
     for c, contra in clauses:
@@ -329,6 +340,11 @@ def parse(text):
                 tests.append((m.start(), key, syn))
         tests.sort()
         if not tests:
+            pol_p, pol_n = re.search(POS, c), re.search(NEG, c)
+            if pending and (pol_p or pol_n) and not (pol_p and pol_n) and \
+                    len(c.split()) <= 3:                       # « positifs », « négatif »
+                for key, src in pending:
+                    add(key, "+" if pol_p else "-", src + " / " + c)
             pending = []
             continue
         mp = re.search(POS, c)

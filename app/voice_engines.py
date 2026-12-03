@@ -12,12 +12,15 @@ import urllib.request
 from .dictation_rules import Finding
 
 # vocabulaire donné à Whisper pour mieux reconnaître les termes d'orthopédie
-WHISPER_PROMPT = ("Examen de l'épaule. EVA, Jobe, belly-press, lift-off, bear-hug, Neer, "
-                  "Hawkins, Yocum, Palm-up, O'Brien, Gagey, Kim, jerk test, appréhension, "
-                  "recentrage, élévation antérieure, rotation externe RE1, RE2, rotation "
-                  "interne L3, T12, Hamada, Walch, acromion, Hill-Sachs, Constant, ASES, SSV, "
-                  "WOSI, ISIS, sus-épineux, sous-épineux, sous-scapulaire, réparation de "
-                  "coiffe, Latarjet, prothèse inversée.")
+# Exemple de dictée donné à Whisper : il imite ce style (chiffres en nombres, « côté sain »,
+# « douloureux »…), ce qui réduit les erreurs. Pas de liste de sigles : elle faisait écrire
+# « ASES » à la place de « à six ».
+WHISPER_PROMPT = ("Épaule droite. EVA à 6, douleurs nocturnes. Jobe douloureux, belly-press "
+                  "négatif, lift-off négatif. Neer et Hawkins positifs, Yocum négatif. "
+                  "Élévation antérieure 120, rotation externe 30, rotation interne L3. "
+                  "Côté sain : élévation 170, rotation externe 60. Appréhension négative. "
+                  "Hamada 2, acromion type 2. Diagnostic : rupture du sus-épineux. "
+                  "Indication : réparation de coiffe.")
 
 
 # ------------------------------------------------------------------ index des champs
@@ -250,8 +253,8 @@ class LocalAI:
         if self.backend == "llamacpp":
             try:
                 import llama_cpp  # noqa: F401
-            except Exception:  # noqa: BLE001
-                return False, "Paquet llama-cpp-python non installé."
+            except BaseException as e:  # noqa: BLE001
+                return False, f"IA intégrée indisponible ({e.__class__.__name__}: {e})"[:200]
             from pathlib import Path
             if not self.gguf or not Path(self.gguf).exists():
                 return False, "Modèle d'IA introuvable (dossier « models » de l'application)."

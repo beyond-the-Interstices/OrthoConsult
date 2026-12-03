@@ -21,7 +21,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     env:
-      CMAKE_ARGS: "-DGGML_NATIVE=OFF"   # IA compatible avec tous les processeurs récents
+      # IA compilée pour tous les processeurs récents (AVX2) et SANS OpenMP : sinon elle
+      # dépend de vcomp140.dll, présent sur la machine de build mais pas sur les PC.
+      CMAKE_ARGS: "-DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"
     steps:
       - uses: actions/checkout@v4
 
@@ -41,7 +43,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements-voice.txt pyinstaller huggingface_hub
-          pip install llama-cpp-python --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          pip install llama-cpp-python --no-binary llama-cpp-python --no-cache-dir
           python -c "import llama_cpp, faster_whisper, PySide6, openpyxl; print('imports ok')"
 
       - name: Application (.exe)
@@ -67,6 +69,13 @@ jobs:
       - name: Vérification rapide de l'.exe
         shell: pwsh
         run: |
+          Start-Process dist/OrthoConsult/OrthoConsult.exe -ArgumentList "--diagnostic" -Wait
+          Get-Content dist/OrthoConsult/diagnostic.txt
+          $d = Get-Content dist/OrthoConsult/diagnostic.txt -Raw
+          if ($d -match "FAIL (llama_cpp|faster_whisper|cryptography|PySide6)" -or $d -notmatch "ai: \(True") {
+            throw "Un composant ne se charge pas dans l'application packagée (voir ci-dessus)"
+          }
+          Remove-Item dist/OrthoConsult/diagnostic.txt
           $p = Start-Process dist/OrthoConsult/OrthoConsult.exe -PassThru
           Start-Sleep -Seconds 20
           if ($p.HasExited) { throw "OrthoConsult.exe s'est fermé au démarrage (code $($p.ExitCode))" }

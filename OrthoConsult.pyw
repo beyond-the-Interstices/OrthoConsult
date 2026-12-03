@@ -10,7 +10,35 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
+def diagnostic():
+    """OrthoConsult.exe --diagnostic : écrit diagnostic.txt à côté du programme."""
+    import platform
+    out = [f"OrthoConsult diagnostic – Python {sys.version.split()[0]} – {platform.platform()}"]
+    for name in ("PySide6", "openpyxl", "cryptography", "numpy", "faster_whisper",
+                 "ctranslate2", "sounddevice", "llama_cpp"):
+        try:
+            mod = __import__(name)
+            out.append(f"OK   {name} {getattr(mod, '__version__', '')}")
+        except BaseException:  # noqa: BLE001
+            out.append(f"FAIL {name}\n" + traceback.format_exc())
+    try:
+        from app import config
+        from app.config import MODELS_DIR
+        out.append(f"models: {sorted(p.name for p in MODELS_DIR.glob('*'))}")
+        from app.voice_engines import LocalAI, Speech
+        out.append(f"speech: {Speech.check()}")
+        out.append(f"ai: {LocalAI(config.load()).check()}")
+    except BaseException:  # noqa: BLE001
+        out.append(traceback.format_exc())
+    base = Path(sys.executable).parent if getattr(sys, "frozen", False) else \
+        Path(__file__).resolve().parent
+    (base / "diagnostic.txt").write_text("\n".join(out), encoding="utf-8")
+    return 0
+
+
 def main():
+    if "--diagnostic" in sys.argv:
+        return diagnostic()
     from PySide6.QtWidgets import QApplication, QMessageBox
 
     app = QApplication(sys.argv)
