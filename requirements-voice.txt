@@ -1,0 +1,6 @@
+# Dictée vocale (facultatif)
+faster-whisper>=1.0
+sounddevice>=0.4
+numpy
+# Sur PC sans Ollama : IA locale à partir d'un fichier .gguf
+# llama-cpp-python

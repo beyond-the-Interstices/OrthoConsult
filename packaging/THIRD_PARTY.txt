@@ -1,0 +1,13 @@
+Modèles et composants inclus dans OrthoConsult
+==============================================
+
+Reconnaissance vocale : Whisper "small" (OpenAI), version faster-whisper (Systran)
+  Licence MIT – https://huggingface.co/Systran/faster-whisper-small
+
+IA de compréhension : Qwen3-4B, quantification Q4_K_M (Alibaba Qwen)
+  Licence Apache 2.0 – https://huggingface.co/Qwen/Qwen3-4B-GGUF
+
+Moteurs : llama.cpp / llama-cpp-python (MIT), CTranslate2 (MIT), faster-whisper (MIT),
+PySide6 / Qt (LGPL v3), openpyxl (MIT), sounddevice / PortAudio (MIT).
+
+Tout fonctionne sur l'ordinateur : aucun son ni texte n'est envoyé sur internet.

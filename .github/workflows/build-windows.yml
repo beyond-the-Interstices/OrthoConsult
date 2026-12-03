@@ -1,0 +1,93 @@
+# Construit l'installateur Windows d'OrthoConsult (avec la voix et l'IA intégrées).
+# Lancement : onglet « Actions » › « Build Windows » › « Run workflow »,
+# ou automatiquement en publiant une version (tag v0.2.0, v0.3.0…).
+name: Build Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version (ex. 0.2.0)"
+        required: true
+        default: "0.1.0"
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CMAKE_ARGS: "-DGGML_NATIVE=OFF"   # IA compatible avec tous les processeurs récents
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.version }}"
+          if (-not $v) { $v = "${{ github.ref_name }}".TrimStart("v") }
+          "APP_VERSION=$v" >> $env:GITHUB_ENV
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dépendances
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-voice.txt pyinstaller huggingface_hub
+          pip install llama-cpp-python --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          python -c "import llama_cpp, faster_whisper, PySide6, openpyxl; print('imports ok')"
+
+      - name: Application (.exe)
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --windowed --name OrthoConsult `
+            --icon packaging/icon.ico `
+            --add-data "app/icon.png;app" `
+            --collect-all faster_whisper --collect-all ctranslate2 `
+            --collect-all llama_cpp --collect-all onnxruntime `
+            --collect-all _sounddevice_data --hidden-import sounddevice `
+            --exclude-module pkg_resources `
+            OrthoConsult.pyw
+
+      - name: Modèles (voix + IA)
+        shell: pwsh
+        run: |
+          python -c "from huggingface_hub import snapshot_download, hf_hub_download; snapshot_download('Systran/faster-whisper-small', local_dir='dist/OrthoConsult/models/whisper-small'); hf_hub_download('Qwen/Qwen3-4B-GGUF', 'Qwen3-4B-Q4_K_M.gguf', local_dir='dist/OrthoConsult/models')"
+          Remove-Item -Recurse -Force dist/OrthoConsult/models/.cache, dist/OrthoConsult/models/whisper-small/.cache -ErrorAction SilentlyContinue
+          Copy-Item packaging/THIRD_PARTY.txt dist/OrthoConsult/models/
+          Copy-Item README.md dist/OrthoConsult/
+
+      - name: Vérification rapide de l'.exe
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/OrthoConsult/OrthoConsult.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "OrthoConsult.exe s'est fermé au démarrage (code $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+          Remove-Item -Recurse -Force dist/OrthoConsult/data, dist/OrthoConsult/config.json -ErrorAction SilentlyContinue
+
+      - name: Installateur
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
+          Get-ChildItem Output
+
+      - name: Publication (onglet « Releases »)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: OrthoConsult ${{ env.APP_VERSION }}
+          files: Output/*
+          body: |
+            Télécharger **tous** les fichiers ci-dessous dans le même dossier
+            (OrthoConsult-Setup-….exe et les fichiers .bin), puis double-cliquer sur le .exe.
+            Installation sans droits administrateur. Les données ne sont jamais supprimées
+            par une mise à jour.
