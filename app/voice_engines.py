@@ -92,6 +92,11 @@ class Speech:
 
     @staticmethod
     def check():
+        import sys
+        from .config import MODELS_DIR
+        if getattr(sys, "frozen", False) and not (MODELS_DIR / "whisper-small").exists():
+            return False, ("Pack « Modèles » non installé : installez-le une fois (page "
+                           "Releases du projet). En attendant, tapez ou collez le texte.")
         try:
             import faster_whisper  # noqa: F401
         except Exception:  # noqa: BLE001
@@ -257,7 +262,7 @@ class LocalAI:
                 return False, f"IA intégrée indisponible ({e.__class__.__name__}: {e})"[:200]
             from pathlib import Path
             if not self.gguf or not Path(self.gguf).exists():
-                return False, "Modèle d'IA introuvable (dossier « models » de l'application)."
+                return False, "IA indisponible : pack « Modèles » non installé."
             return True, f"IA intégrée : {Path(self.gguf).stem}"
         if not re.match(r"https?://(localhost|127\.0\.0\.1)(:\d+)?$", self.url):
             return False, "Ollama doit tourner sur cet ordinateur (localhost) uniquement."

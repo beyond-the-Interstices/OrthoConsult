@@ -9,7 +9,11 @@ on:
       version:
         description: "Numéro de version (ex. 0.2.0)"
         required: true
-        default: "0.1.0"
+        default: "0.3.0"
+      models:
+        description: "Construire aussi le pack Modèles (seulement si les modèles changent)"
+        type: boolean
+        default: false
   push:
     tags: ["v*"]
 
@@ -23,6 +27,7 @@ jobs:
     env:
       # IA compilée pour tous les processeurs récents (AVX2) et SANS OpenMP : sinon elle
       # dépend de vcomp140.dll, présent sur la machine de build mais pas sur les PC.
+      MODELS_VERSION: "1"           # à augmenter si les modèles changent
       CMAKE_ARGS: "-DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"
     steps:
       - uses: actions/checkout@v4
@@ -85,21 +90,41 @@ jobs:
           Remove-Item -Recurse -Force dist/OrthoConsult/data, dist/OrthoConsult/config.json
           if (Test-Path dist/OrthoConsult/data) { throw "Le dossier data de test n'a pas pu être supprimé" }
 
-      - name: Installateur
+      - name: Installateur (application)
         shell: pwsh
         run: |
           choco install innosetup -y --no-progress
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss
-          Get-ChildItem Output
+          if ("${{ github.event.inputs.models }}" -eq "true") {
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\models.iss
+          }
+          Get-ChildItem Output | Format-Table Name, Length
 
-      - name: Publication (onglet « Releases »)
+      - name: Publication de l'application
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.APP_VERSION }}
           name: OrthoConsult ${{ env.APP_VERSION }}
-          files: Output/*
+          files: Output/OrthoConsult-Setup-*.exe
           body: |
-            Télécharger **tous** les fichiers ci-dessous dans le même dossier
-            (OrthoConsult-Setup-….exe et les fichiers .bin), puis double-cliquer sur le .exe.
-            Installation sans droits administrateur. Les données ne sont jamais supprimées
-            par une mise à jour.
+            **Mise à jour :** téléchargez seulement `OrthoConsult-Setup-${{ env.APP_VERSION }}.exe`
+            et lancez-le. Comptes, patients et images sont conservés.
+
+            **Nouvel ordinateur :** installez aussi, une seule fois, le pack
+            [Modèles (voix et IA)](https://github.com/${{ github.repository }}/releases/tag/modeles-${{ env.MODELS_VERSION }}).
+
+            Installation sans droits administrateur.
+
+      - name: Publication du pack Modèles
+        if: github.event.inputs.models == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: modeles-${{ env.MODELS_VERSION }}
+          name: OrthoConsult – Modèles voix et IA (v${{ env.MODELS_VERSION }})
+          make_latest: false
+          files: Output/OrthoConsult-Modeles-*
+          body: |
+            À installer **une seule fois par ordinateur** (environ 2,6 Go) : reconnaissance
+            vocale (Whisper small) et IA de compréhension (Qwen3-4B), tout en local.
+            Téléchargez **tous** les fichiers ci-dessous dans le même dossier, puis lancez le .exe.
+            Les mises à jour de l'application n'en ont pas besoin.

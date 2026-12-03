@@ -9,13 +9,16 @@ once approval is in place.
 
 ## Install on Windows (colleagues)
 
-1. Open the project's **Releases** page on GitHub and download **all** the files of the
-   latest version into one folder (`OrthoConsult-Setup-x.y.z.exe` and the `.bin` files,
-   about 3.3 GB in total).
-2. Double-click the `.exe`. No administrator rights needed; it installs in your user folder
-   and adds an OrthoConsult icon. Everything is included: Python, voice recognition and AI.
-3. Updates: install the new version over the old one. Patients and images (`data` folder)
-   are never deleted, not even by uninstalling.
+Two downloads on the project's **Releases** page:
+
+1. **The app** (`OrthoConsult-Setup-x.y.z.exe`, ~200 MB): every update is just this file.
+2. **The models pack** (`OrthoConsult-Modeles-1.exe` + `.bin` files, ~2.6 GB): voice
+   recognition and AI. Install it **once per computer**; keep its files in one folder.
+
+Double-click each `.exe`. No administrator rights needed; everything installs in your user
+folder. Updates install over the old version; patients and images (`data` folder) are never
+deleted, not even by uninstalling. Without the models pack, the app works fully except voice
+(you can still type or paste dictation text).
 
 Hospital PCs may block unknown programs: IT may need to approve OrthoConsult first.
 

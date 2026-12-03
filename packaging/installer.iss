@@ -1,7 +1,7 @@
 ; Installateur Windows d'OrthoConsult (Inno Setup).
 ; Installation dans le dossier de l'utilisateur : pas besoin de droits administrateur.
-; Le fichier est découpé en morceaux < 2 Go (limite GitHub) : setup.exe + .bin.
-; Garder tous les fichiers dans le même dossier avant de lancer l'installation.
+; Application seule (~200 Mo). Les modèles voix + IA (~2,6 Go) sont dans un pack à part
+; (models.iss), installé une seule fois : les mises à jour restent légères.
 
 #define AppVersion GetEnv("APP_VERSION")
 #if AppVersion == ""
@@ -21,11 +21,8 @@ OutputDir=..\Output
 OutputBaseFilename=OrthoConsult-Setup-{#AppVersion}
 SetupIconFile=icon.ico
 UninstallDisplayIcon={app}\OrthoConsult.exe
-Compression=lzma2/fast
-SolidCompression=no
-DiskSpanning=yes
-DiskSliceSize=1900000000
-SlicesPerDisk=1
+Compression=lzma2/max
+SolidCompression=yes
 WizardStyle=modern
 ShowLanguageDialog=no
 
@@ -37,7 +34,7 @@ Name: "desktopicon"; Description: "Créer une icône sur le bureau"; GroupDescri
 
 [Files]
 ; data\ et config.json ne sont JAMAIS livrés : une mise à jour ne peut pas écraser les patients.
-Source: "..\dist\OrthoConsult\*"; DestDir: "{app}"; Excludes: "\data,\data\*,\config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\OrthoConsult\*"; DestDir: "{app}"; Excludes: "\data,\data\*,\config.json,\models,\models\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\OrthoConsult"; Filename: "{app}\OrthoConsult.exe"
@@ -45,6 +42,10 @@ Name: "{userdesktop}\OrthoConsult"; Filename: "{app}\OrthoConsult.exe"; Tasks: d
 
 [Run]
 Filename: "{app}\OrthoConsult.exe"; Description: "Lancer OrthoConsult"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+; À la désinstallation, on retire aussi les modèles (installés par le pack à part).
+Type: filesandordirs; Name: "{app}\models"
 
 ; Les données (dossier data : patients, images) ne sont jamais supprimées,
 ; ni par une mise à jour, ni par la désinstallation.
