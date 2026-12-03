@@ -71,7 +71,10 @@ jobs:
           Start-Sleep -Seconds 20
           if ($p.HasExited) { throw "OrthoConsult.exe s'est fermé au démarrage (code $($p.ExitCode))" }
           Stop-Process -Id $p.Id -Force
-          Remove-Item -Recurse -Force dist/OrthoConsult/data, dist/OrthoConsult/config.json -ErrorAction SilentlyContinue
+          Wait-Process -Id $p.Id -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Remove-Item -Recurse -Force dist/OrthoConsult/data, dist/OrthoConsult/config.json
+          if (Test-Path dist/OrthoConsult/data) { throw "Le dossier data de test n'a pas pu être supprimé" }
 
       - name: Installateur
         shell: pwsh

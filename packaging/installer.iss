@@ -36,7 +36,8 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "desktopicon"; Description: "Créer une icône sur le bureau"; GroupDescription: "Raccourcis :"
 
 [Files]
-Source: "..\dist\OrthoConsult\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; data\ et config.json ne sont JAMAIS livrés : une mise à jour ne peut pas écraser les patients.
+Source: "..\dist\OrthoConsult\*"; DestDir: "{app}"; Excludes: "\data,\data\*,\config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{userprograms}\OrthoConsult"; Filename: "{app}\OrthoConsult.exe"
